@@ -23,7 +23,7 @@ jobs:
           set -euo pipefail
           upstream=a627c6daf530060fd1522133ed0f60d32d902f5f
           git merge-base --is-ancestor "$upstream" HEAD
-          expected_diff="$(printf 'A\t.dockerignore\nA\t.github/workflows/publish-ghcr.yml\nA\tCaddyfile\nA\tDockerfile')"
+          expected_diff="$(printf 'A\t.dockerignore\nA\t.github/workflows/publish-ghcr.yml\nA\tCaddyfile\nA\tDockerfile\nM\tbootstrap/app.php')"
           actual_diff="$(git diff --name-status --no-renames "$upstream" HEAD)"
           if [[ "$actual_diff" != "$expected_diff" ]]; then
             printf 'Unexpected changes relative to the reviewed starter commit:\n%s\n' "$actual_diff" >&2
@@ -35,6 +35,7 @@ jobs:
             'e924a38355e7256f52e171f0fd492d13e939521db867b12dad23608a5a6b7125  Dockerfile' \
             '4a1bfc17e6d3707d77c75fe8b60d1c980d0f1ce39d044c0b83889936cdebcb2d  Caddyfile' \
             '2e8064e0abff1dcc113da2a9d826d036f4b3d0103740360d2c7e0cdc29b5de6d  .dockerignore' \
+            'f869cb1b7c3cf0717246422524324740f1ea9f0a93a5902cd705885c5dfdcf61  bootstrap/app.php' \
             | sha256sum --check
 
       - name: Set lowercase image name
