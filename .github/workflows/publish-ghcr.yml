@@ -1,0 +1,73 @@
+name: Publish starter pilot image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify reviewed starter tree and build inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          upstream=a627c6daf530060fd1522133ed0f60d32d902f5f
+          git merge-base --is-ancestor "$upstream" HEAD
+          expected_diff="$(printf 'A\t.dockerignore\nA\t.github/workflows/publish-ghcr.yml\nA\tCaddyfile\nA\tDockerfile')"
+          actual_diff="$(git diff --name-status --no-renames "$upstream" HEAD)"
+          if [[ "$actual_diff" != "$expected_diff" ]]; then
+            printf 'Unexpected changes relative to the reviewed starter commit:\n%s\n' "$actual_diff" >&2
+            exit 1
+          fi
+          printf '%s\n' \
+            '9a137a66b4a03fc01204e93494be1d5bd0a910e368f30e64151fb05347b75f46  composer.lock' \
+            'ae9438760aa6f4bb0051351474f2addb33881bd17fc3efcf30ecb9b1fa5b87e0  package-lock.json' \
+            'e924a38355e7256f52e171f0fd492d13e939521db867b12dad23608a5a6b7125  Dockerfile' \
+            '4a1bfc17e6d3707d77c75fe8b60d1c980d0f1ce39d044c0b83889936cdebcb2d  Caddyfile' \
+            '2e8064e0abff1dcc113da2a9d826d036f4b3d0103740360d2c7e0cdc29b5de6d  .dockerignore' \
+            | sha256sum --check
+
+      - name: Set lowercase image name
+        id: image
+        shell: bash
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        id: image_build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.image.outputs.name }}:pilot-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.description=Laravel Cloud public starter pilot
+
+      - name: Show immutable image reference
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          DIGEST: ${{ steps.image_build.outputs.digest }}
+        run: echo "${IMAGE}@${DIGEST}" >> "$GITHUB_STEP_SUMMARY"
